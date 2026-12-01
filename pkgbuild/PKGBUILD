@@ -32,6 +32,7 @@ source=("${pkgname}::git+${url}.git")
 sha256sums=('SKIP')
 provides=('biglinux-settings')
 conflicts=('biglinux-settings')
+replaces=('biglinux-settings')
 backup=('etc/biglinux/sleep.conf')
 install=big-system-config.install
 
