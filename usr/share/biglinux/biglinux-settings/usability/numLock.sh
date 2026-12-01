@@ -4,6 +4,7 @@ desktop="${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-}}"
 desktop="${desktop^^}"
 sddm_conf="${NUMLOCK_SDDM_CONF:-/etc/sddm.conf}"
 sddm_conf_dir="${NUMLOCK_SDDM_CONF_DIR:-/etc/sddm.conf.d}"
+sddm_bin="${NUMLOCK_SDDM_BIN:-/usr/bin/sddm}"
 
 is_de() {
   [[ "$desktop" == *"$1"* ]]
@@ -62,10 +63,13 @@ run_numlockx() {
   numlockx "$1" >/dev/null 2>&1 || true
 }
 
+# Plasma Login Manager follows the last user's kcminputrc instead, so SDDM's
+# own setting counts only where SDDM is installed.
 sddm_numlock_on() {
   local files=()
   local file line value
 
+  [[ -x "$sddm_bin" ]] || return 1
   [ -f "$sddm_conf" ] && files+=("$sddm_conf")
   shopt -s nullglob
   files+=("$sddm_conf_dir"/*.conf)
@@ -181,11 +185,15 @@ elif [ "$1" == "toggle" ]; then
 
   if is_de "KDE" || is_de "PLASMA"; then
     if [ "$state" == "true" ]; then
-      pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh enable || exit $?
+      if [[ -x "$sddm_bin" ]]; then
+        pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh enable || exit $?
+      fi
       write_kde_user_numlock "0" || exit $?
       run_numlockx on
     else
-      pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh disable || exit $?
+      if [[ -x "$sddm_bin" ]]; then
+        pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh disable || exit $?
+      fi
       write_kde_user_numlock "1" || exit $?
       run_numlockx off
     fi

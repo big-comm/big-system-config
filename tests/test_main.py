@@ -83,6 +83,7 @@ def _base_env(tmp_path: Path, desktop: str) -> tuple[dict[str, str], Path, Path]
         "XDG_SESSION_DESKTOP": desktop,
         "NUMLOCK_SDDM_CONF": str(tmp_path / "sddm.conf"),
         "NUMLOCK_SDDM_CONF_DIR": str(sddm_dir),
+        "NUMLOCK_SDDM_BIN": str(tmp_path / "sddm"),
     })
     return env, home, bin_dir
 
@@ -211,12 +212,10 @@ class TestNumLockScript:
         assert result.returncode == 0, result.stderr
         assert not desktop_file.exists()
 
-    def test_kde_updates_user_config_and_calls_root_helper(self, tmp_path):
-        env, _home, bin_dir = _base_env(tmp_path, "KDE")
-        _install_numlockx(bin_dir)
+    @staticmethod
+    def _install_kde_tools(tmp_path: Path, bin_dir: Path) -> tuple[Path, Path]:
         pkexec_log = tmp_path / "pkexec.log"
         kde_state = tmp_path / "kde-numlock"
-
         _write_executable(
             bin_dir / "pkexec",
             f"""#!/bin/bash
@@ -236,6 +235,13 @@ echo "${{@: -1}}" > "{kde_state}"
 cat "{kde_state}" 2>/dev/null || true
 """,
         )
+        return pkexec_log, kde_state
+
+    def test_kde_updates_user_config_and_calls_root_helper(self, tmp_path):
+        env, _home, bin_dir = _base_env(tmp_path, "KDE")
+        _install_numlockx(bin_dir)
+        _write_executable(tmp_path / "sddm", "#!/bin/bash\n")
+        pkexec_log, _kde_state = self._install_kde_tools(tmp_path, bin_dir)
 
         result = subprocess.run(
             [str(NUMLOCK_SCRIPT), "toggle", "true"],
@@ -255,6 +261,38 @@ cat "{kde_state}" 2>/dev/null || true
             timeout=10,
         )
         assert check.stdout.strip() == "true"
+
+    def test_kde_without_sddm_sets_only_the_user_numlock(self, tmp_path):
+        # Plasma Login Manager reads the user's kcminputrc; an SDDM file left
+        # behind must neither ask for a password nor decide the state.
+        env, _home, bin_dir = _base_env(tmp_path, "KDE")
+        _install_numlockx(bin_dir)
+        pkexec_log, kde_state = self._install_kde_tools(tmp_path, bin_dir)
+        (tmp_path / "sddm.conf.d/99-biglinux-numlock.conf").write_text(
+            "[General]\nNumlock=on\n", encoding="utf-8"
+        )
+
+        for state, numlock, expected in (("true", "0", "true"), ("false", "1", "false")):
+            result = subprocess.run(
+                [str(NUMLOCK_SCRIPT), "toggle", state],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=10,
+            )
+            assert result.returncode == 0, result.stderr
+            assert kde_state.read_text(encoding="utf-8").strip() == numlock
+
+            check = subprocess.run(
+                [str(NUMLOCK_SCRIPT), "check"],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=10,
+            )
+            assert check.stdout.strip() == expected
+
+        assert not pkexec_log.exists()
 
     def test_cinnamon_uses_available_gsettings_schema(self, tmp_path):
         env, _home, bin_dir = _base_env(tmp_path, "X-Cinnamon")
