@@ -4,6 +4,7 @@ desktop="${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-}}"
 desktop="${desktop^^}"
 sddm_conf="${NUMLOCK_SDDM_CONF:-/etc/sddm.conf}"
 sddm_conf_dir="${NUMLOCK_SDDM_CONF_DIR:-/etc/sddm.conf.d}"
+display_manager_unit="${NUMLOCK_DISPLAY_MANAGER_UNIT:-/etc/systemd/system/display-manager.service}"
 
 is_de() {
   [[ "$desktop" == *"$1"* ]]
@@ -62,10 +63,22 @@ run_numlockx() {
   numlockx "$1" >/dev/null 2>&1 || true
 }
 
+# The sddm package can stay installed after the login screen moved to Plasma
+# Login Manager, which takes NumLock from the last user's kcminputrc through
+# plasma-login-manager-theme-biglinux; SDDM's setting counts only while SDDM is
+# the display manager.
+sddm_is_display_manager() {
+  local unit
+  unit="$(readlink -f "$display_manager_unit")" || return 1
+  # Plymouth ships sddm-plymouth.service as another SDDM unit
+  [[ "${unit##*/}" == sddm*.service ]]
+}
+
 sddm_numlock_on() {
   local files=()
   local file line value
 
+  sddm_is_display_manager || return 1
   [ -f "$sddm_conf" ] && files+=("$sddm_conf")
   shopt -s nullglob
   files+=("$sddm_conf_dir"/*.conf)
@@ -181,11 +194,15 @@ elif [ "$1" == "toggle" ]; then
 
   if is_de "KDE" || is_de "PLASMA"; then
     if [ "$state" == "true" ]; then
-      pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh enable || exit $?
+      if sddm_is_display_manager; then
+        pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh enable || exit $?
+      fi
       write_kde_user_numlock "0" || exit $?
       run_numlockx on
     else
-      pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh disable || exit $?
+      if sddm_is_display_manager; then
+        pkexec /usr/share/biglinux/biglinux-settings/usability/numLockRun.sh disable || exit $?
+      fi
       write_kde_user_numlock "1" || exit $?
       run_numlockx off
     fi

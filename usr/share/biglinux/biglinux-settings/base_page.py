@@ -351,6 +351,7 @@ class BaseSettingsPage(Adw.Bin):
 
         def _run_in_thread():
             success = False
+            reason = ""
             try:
                 result = subprocess.run(
                     [script_path, "run"],
@@ -362,6 +363,7 @@ class BaseSettingsPage(Adw.Bin):
                 )
                 success = result.returncode == 0
                 if not success:
+                    reason = result.stdout.strip()
                     logger.error(
                         _("Action script {} failed: {}").format(
                             script_path, result.stderr.strip()
@@ -371,9 +373,9 @@ class BaseSettingsPage(Adw.Bin):
                 logger.error(
                     _("Error running action script {}: {}").format(script_path, e)
                 )
-            GLib.idle_add(_on_done, success)
+            GLib.idle_add(_on_done, success, reason)
 
-        def _on_done(success: bool) -> bool:
+        def _on_done(success: bool, reason: str) -> bool:
             self.main_window.change_finished()
             row.remove(spinner)
             button.set_sensitive(True)
@@ -381,6 +383,9 @@ class BaseSettingsPage(Adw.Bin):
             row.set_subtitle(original_subtitle)
             if success:
                 self.main_window.show_toast(_("Action completed successfully"))
+            elif reason:
+                # A failed action script prints its reason for the user on stdout
+                self.main_window.show_toast(reason)
             else:
                 self.main_window.show_toast(
                     _("Action failed: {}").format(os.path.basename(script_path))

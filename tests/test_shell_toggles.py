@@ -86,16 +86,14 @@ FAKES = {
     """,
     "pkexec": """
         . "$FAKE_BIN/_log"
+        if [ -n "${FAKE_PKEXEC_OUTPUT-}" ]; then
+          echo "$FAKE_PKEXEC_OUTPUT"
+        fi
         exit "${FAKE_PKEXEC_RC:-0}"
     """,
     "pacman": """
         . "$FAKE_BIN/_log"
         exit "${FAKE_PACMAN_Q_RC:-1}"
-    """,
-    "balooctl6": """
-        . "$FAKE_BIN/_log"
-        [ "$1" = status ] && exit "${FAKE_BALOO_STATUS_RC:-0}"
-        exit 0
     """,
     "systemd-detect-virt": """
         echo "${FAKE_VIRT:-none}"
@@ -103,7 +101,7 @@ FAKES = {
         exit 0
     """,
 }
-NOOP_FAKES = ["gsettings", "killall", "systemctl", "sleep", "jamesdsp"]
+NOOP_FAKES = ["balooctl6", "gsettings", "killall", "systemctl", "sleep", "jamesdsp"]
 
 
 @pytest.fixture
@@ -273,6 +271,27 @@ def test_ollama_share_works_without_optional_session_variables(sandbox):
     assert any(c.startswith("pkexec ") for c in sandbox.calls())
 
 
+def test_ollama_update_without_ollama_explains_and_asks_no_password(sandbox):
+    result = sandbox.run("ai/ollamaUpdate.sh", "run", FAKE_PACMAN_Q_RC=1)
+    assert result.returncode != 0
+    assert "Ollama" in result.stdout
+    assert not any(c.startswith("pkexec ") for c in sandbox.calls())
+
+
+def test_ollama_update_keeps_helper_output_off_the_reason(sandbox):
+    result = sandbox.run(
+        "ai/ollamaUpdate.sh",
+        "run",
+        FAKE_PACMAN_Q_RC=0,
+        FAKE_PKEXEC_RC=1,
+        FAKE_PKEXEC_OUTPUT="helper log",
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "helper log" in result.stderr
+    assert "pkexec /usr/share/biglinux/biglinux-settings/ai/ollamaUpdateRun.sh" in sandbox.calls()
+
+
 # --- ComfyUI ---------------------------------------------------------------------
 
 
@@ -288,19 +307,28 @@ def test_comfyui_ignores_pid_reused_by_another_process(sandbox):
         other.wait()
 
 
-# --- recent files / Baloo ------------------------------------------------------------
+# --- recent files ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("baloo_enabled", [True, False])
-def test_recent_files_respects_baloo_switch(sandbox, baloo_enabled):
-    result = sandbox.run(
-        "usability/recentFilesRun.sh",
-        "enable",
-        FAKE_BALOO_STATUS_RC=0 if baloo_enabled else 1,
-    )
-    assert result.returncode == 0, result.stderr
-    reenabled = any(c == "balooctl6 enable" for c in sandbox.calls())
-    assert reenabled is baloo_enabled
+def test_recent_files_keeps_favorites_and_running_apps(sandbox):
+    # The resources database also holds the application menu's Favorites.
+    database = sandbox.home / ".local/share/kactivitymanagerd/resources/database"
+    database.parent.mkdir(parents=True)
+    database.write_text("favorites")
+    recent = sandbox.home / ".local/share/recently-used.xbel"
+    recent.write_text("<xbel/>")
+
+    script = "usability/recentFilesRun.sh"
+    assert sandbox.run(script, "disable").returncode == 0
+    assert sandbox.check("usability/recentFiles.sh", XDG_CURRENT_DESKTOP="KDE") == "false"
+    assert not recent.exists()
+    assert sandbox.run(script, "enable").returncode == 0
+    assert sandbox.check("usability/recentFiles.sh", XDG_CURRENT_DESKTOP="KDE") == "true"
+
+    assert database.read_text() == "favorites"
+    calls = sandbox.calls()
+    assert any("DeleteRecentStats  0 everything" in c for c in calls)
+    assert not any(c.split()[0] in {"killall", "systemctl", "balooctl6"} for c in calls)
 
 
 # --- check output contract -------------------------------------------------------------
