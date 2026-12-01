@@ -83,7 +83,7 @@ def _base_env(tmp_path: Path, desktop: str) -> tuple[dict[str, str], Path, Path]
         "XDG_SESSION_DESKTOP": desktop,
         "NUMLOCK_SDDM_CONF": str(tmp_path / "sddm.conf"),
         "NUMLOCK_SDDM_CONF_DIR": str(sddm_dir),
-        "NUMLOCK_SDDM_BIN": str(tmp_path / "sddm"),
+        "NUMLOCK_DISPLAY_MANAGER_UNIT": str(tmp_path / "display-manager.service"),
     })
     return env, home, bin_dir
 
@@ -240,7 +240,9 @@ cat "{kde_state}" 2>/dev/null || true
     def test_kde_updates_user_config_and_calls_root_helper(self, tmp_path):
         env, _home, bin_dir = _base_env(tmp_path, "KDE")
         _install_numlockx(bin_dir)
-        _write_executable(tmp_path / "sddm", "#!/bin/bash\n")
+        (tmp_path / "display-manager.service").symlink_to(
+            "/usr/lib/systemd/system/sddm.service"
+        )
         pkexec_log, _kde_state = self._install_kde_tools(tmp_path, bin_dir)
 
         result = subprocess.run(
@@ -262,10 +264,14 @@ cat "{kde_state}" 2>/dev/null || true
         )
         assert check.stdout.strip() == "true"
 
-    def test_kde_without_sddm_sets_only_the_user_numlock(self, tmp_path):
-        # Plasma Login Manager reads the user's kcminputrc; an SDDM file left
-        # behind must neither ask for a password nor decide the state.
+    def test_plasma_login_sets_only_user_numlock(self, tmp_path):
+        # Plasma Login Manager reads the user's kcminputrc; an SDDM file or the
+        # sddm package left behind must neither ask for a password nor decide
+        # the state.
         env, _home, bin_dir = _base_env(tmp_path, "KDE")
+        (tmp_path / "display-manager.service").symlink_to(
+            "/usr/lib/systemd/system/plasmalogin.service"
+        )
         _install_numlockx(bin_dir)
         pkexec_log, kde_state = self._install_kde_tools(tmp_path, bin_dir)
         (tmp_path / "sddm.conf.d/99-biglinux-numlock.conf").write_text(
