@@ -86,16 +86,14 @@ FAKES = {
     """,
     "pkexec": """
         . "$FAKE_BIN/_log"
+        if [ -n "${FAKE_PKEXEC_OUTPUT-}" ]; then
+          echo "$FAKE_PKEXEC_OUTPUT"
+        fi
         exit "${FAKE_PKEXEC_RC:-0}"
     """,
     "pacman": """
         . "$FAKE_BIN/_log"
         exit "${FAKE_PACMAN_Q_RC:-1}"
-    """,
-    "balooctl6": """
-        . "$FAKE_BIN/_log"
-        [ "$1" = status ] && exit "${FAKE_BALOO_STATUS_RC:-0}"
-        exit 0
     """,
     "systemd-detect-virt": """
         echo "${FAKE_VIRT:-none}"
@@ -103,7 +101,7 @@ FAKES = {
         exit 0
     """,
 }
-NOOP_FAKES = ["gsettings", "killall", "systemctl", "sleep", "jamesdsp"]
+NOOP_FAKES = ["balooctl6", "gsettings", "killall", "systemctl", "sleep", "jamesdsp"]
 
 
 @pytest.fixture
@@ -281,9 +279,16 @@ def test_ollama_update_without_ollama_explains_and_asks_no_password(sandbox):
 
 
 def test_ollama_update_keeps_helper_output_off_the_reason(sandbox):
-    result = sandbox.run("ai/ollamaUpdate.sh", "run", FAKE_PACMAN_Q_RC=0)
-    assert result.returncode == 0, result.stderr
+    result = sandbox.run(
+        "ai/ollamaUpdate.sh",
+        "run",
+        FAKE_PACMAN_Q_RC=0,
+        FAKE_PKEXEC_RC=1,
+        FAKE_PKEXEC_OUTPUT="helper log",
+    )
+    assert result.returncode == 1
     assert result.stdout == ""
+    assert "helper log" in result.stderr
     assert "pkexec /usr/share/biglinux/biglinux-settings/ai/ollamaUpdateRun.sh" in sandbox.calls()
 
 
