@@ -273,6 +273,20 @@ def test_ollama_share_works_without_optional_session_variables(sandbox):
     assert any(c.startswith("pkexec ") for c in sandbox.calls())
 
 
+def test_ollama_update_without_ollama_explains_and_asks_no_password(sandbox):
+    result = sandbox.run("ai/ollamaUpdate.sh", "run", FAKE_PACMAN_Q_RC=1)
+    assert result.returncode != 0
+    assert "Ollama" in result.stdout
+    assert not any(c.startswith("pkexec ") for c in sandbox.calls())
+
+
+def test_ollama_update_keeps_helper_output_off_the_reason(sandbox):
+    result = sandbox.run("ai/ollamaUpdate.sh", "run", FAKE_PACMAN_Q_RC=0)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert "pkexec /usr/share/biglinux/biglinux-settings/ai/ollamaUpdateRun.sh" in sandbox.calls()
+
+
 # --- ComfyUI ---------------------------------------------------------------------
 
 

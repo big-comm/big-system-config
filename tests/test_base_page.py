@@ -671,6 +671,26 @@ def test_new_change_applies_the_pending_one_instead_of_reverting(page):
     page.main_window._cancel_pending_undo.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("echo 'Nothing to update.'; echo log >&2; exit 1\n", "Nothing to update."),
+        ("echo log >&2; exit 1\n", None),
+    ],
+)
+def test_failed_action_shows_its_reason(page, base_page, monkeypatch, tmp_path, body, expected):
+    monkeypatch.setattr(base_page, "threading", types.SimpleNamespace(Thread=SyncThread))
+    script = write_script(tmp_path / "s.sh", body)
+    button = Button(label="Run")
+    button.get_label = lambda: "Run"
+    button.set_label = lambda _label: None
+    page._execute_action(button, ActionRow("Title", "Subtitle"), script)
+
+    if expected is None:
+        expected = base_page._("Action failed: {}").format("s.sh")
+    page.main_window.show_toast.assert_called_once_with(expected)
+
+
 def test_restart_note_after_successful_change(page, base_page, monkeypatch):
     monkeypatch.setattr(base_page, "threading", types.SimpleNamespace(Thread=SyncThread))
     switch, _row = make_switch_row(page)

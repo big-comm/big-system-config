@@ -17,7 +17,7 @@ done
 if [ -z "$installedPkgs" ]; then
   gettext "No Ollama packages are installed. Enable an Ollama variant first."
   echo
-  exit 0
+  exit 1
 fi
 
 updateTask() {
