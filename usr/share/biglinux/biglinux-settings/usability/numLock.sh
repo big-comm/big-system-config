@@ -70,7 +70,8 @@ run_numlockx() {
 sddm_is_display_manager() {
   local unit
   unit="$(readlink -f "$display_manager_unit")" || return 1
-  [[ "${unit##*/}" == "sddm.service" ]]
+  # Plymouth ships sddm-plymouth.service as another SDDM unit
+  [[ "${unit##*/}" == sddm*.service ]]
 }
 
 sddm_numlock_on() {

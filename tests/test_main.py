@@ -5,6 +5,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from base_page import _plain_markup
 from main import WINDOW_HEIGHT, WINDOW_WIDTH, _highlight_text, _is_source_run
 
@@ -237,11 +239,12 @@ cat "{kde_state}" 2>/dev/null || true
         )
         return pkexec_log, kde_state
 
-    def test_kde_updates_user_config_and_calls_root_helper(self, tmp_path):
+    @pytest.mark.parametrize("sddm_unit", ["sddm.service", "sddm-plymouth.service"])
+    def test_kde_updates_user_config_and_calls_root_helper(self, tmp_path, sddm_unit):
         env, _home, bin_dir = _base_env(tmp_path, "KDE")
         _install_numlockx(bin_dir)
         (tmp_path / "display-manager.service").symlink_to(
-            "/usr/lib/systemd/system/sddm.service"
+            f"/usr/lib/systemd/system/{sddm_unit}"
         )
         pkexec_log, _kde_state = self._install_kde_tools(tmp_path, bin_dir)
 
