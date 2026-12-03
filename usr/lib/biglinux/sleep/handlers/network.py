@@ -16,13 +16,12 @@ Strategy:
   If the device ended up in a bad state anyway, fall back to module
   unload + PCI rescan + module reload.
 """
-import json
 import logging
 import subprocess
 import time
 from pathlib import Path
 
-from .base import SleepHandler
+from .base import SleepHandler, load_state, save_state
 
 log = logging.getLogger(__name__)
 
@@ -59,17 +58,12 @@ def _find_wifi_pci() -> tuple[str, str] | None:
 
 
 def _save_state(module: str, pci_slot: str, d3cold: dict[str, str] | None = None) -> None:
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(
-        {"module": module, "pci_slot": pci_slot, "d3cold": d3cold or {}}))
+    save_state(STATE_FILE, {"module": module, "pci_slot": pci_slot, "d3cold": d3cold or {}})
 
 
 def _load_saved_d3cold() -> dict[str, str]:
     """Original d3cold_allowed values recorded by pre_suspend ({slot: "0"|"1"})."""
-    try:
-        saved = json.loads(STATE_FILE.read_text()).get("d3cold", {})
-    except (OSError, AttributeError, json.JSONDecodeError):
-        return {}
+    saved = (load_state(STATE_FILE) or {}).get("d3cold", {})
     if not isinstance(saved, dict):
         return {}
     return {
@@ -91,14 +85,11 @@ def _read_d3cold(target: str) -> str | None:
 
 
 def _load_state() -> tuple[str, str] | None:
-    try:
-        state = json.loads(STATE_FILE.read_text())
-        module = state["module"]
-        pci_slot = state["pci_slot"]
-        if module in _WIFI_MODULES and isinstance(pci_slot, str):
-            return module, pci_slot
-    except (OSError, KeyError, TypeError, json.JSONDecodeError):
-        pass
+    state = load_state(STATE_FILE) or {}
+    module = state.get("module")
+    pci_slot = state.get("pci_slot")
+    if isinstance(module, str) and module in _WIFI_MODULES and isinstance(pci_slot, str):
+        return module, pci_slot
     return None
 
 

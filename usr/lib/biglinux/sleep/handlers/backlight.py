@@ -16,12 +16,11 @@ To mitigate, keyboard LED brightness is set to 0 before suspend, and
 restored to the saved value after resume. This avoids the need to
 reload the kernel module (which would break Fn hotkeys).
 """
-import json
 import logging
 import time
 from pathlib import Path
 
-from .base import SleepHandler
+from .base import SleepHandler, load_state, save_state
 
 log = logging.getLogger(__name__)
 
@@ -97,9 +96,8 @@ class BacklightHandler(SleepHandler):
     name = "backlight"
 
     def pre_suspend(self, sleep_type: str) -> None:
-        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         state = _collect_state()
-        STATE_FILE.write_text(json.dumps(state, indent=2))
+        save_state(STATE_FILE, state)
         log.info("Saved brightness for %d devices", len(state))
 
         # ASUS-specific: turn off keyboard LED before entering S3.
@@ -111,14 +109,9 @@ class BacklightHandler(SleepHandler):
                 log.info("Set ASUS keyboard LED to 0 before suspend")
 
     def post_resume(self, sleep_type: str) -> None:
-        if not STATE_FILE.exists():
-            log.warning("No backlight state file found, skipping restore")
-            return
-
-        try:
-            state = json.loads(STATE_FILE.read_text())
-        except (json.JSONDecodeError, OSError) as e:
-            log.error("Cannot read backlight state: %s", e)
+        state = load_state(STATE_FILE)
+        if state is None:
+            log.warning("No readable backlight state, skipping restore")
             return
 
         # Small delay to let hardware stabilize after resume

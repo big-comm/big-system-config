@@ -26,7 +26,6 @@ FIX (no extension modification needed):
   DisableExtension/EnableExtension cleanly modifies gsettings and triggers
   a fresh enable() with a stable theme context.
 """
-import json
 import logging
 import os
 import re
@@ -34,7 +33,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .base import SleepHandler
+from .base import SleepHandler, load_state, save_state
 
 log = logging.getLogger(__name__)
 
@@ -159,15 +158,12 @@ def _find_gnome_uid() -> str | None:
 
 
 def _save_state(disabled: list[str]) -> None:
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps({"disabled": disabled}))
+    save_state(STATE_FILE, {"disabled": disabled})
 
 
 def _load_state() -> list[str]:
-    try:
-        return json.loads(STATE_FILE.read_text()).get("disabled", [])
-    except Exception:
-        return []
+    disabled = (load_state(STATE_FILE) or {}).get("disabled", [])
+    return disabled if isinstance(disabled, list) else []
 
 
 def _clear_state() -> None:
