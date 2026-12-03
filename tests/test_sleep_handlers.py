@@ -247,6 +247,15 @@ def test_backlight_ignores_foreign_leds_in_old_state_file(backlight, tmp_path):
     assert _brightness(caps) == 0
 
 
+@pytest.mark.parametrize("content", ["[1, 2]", '"text"', "{broken"])
+def test_backlight_resume_skips_unusable_state(backlight, tmp_path, content):
+    screen = _led(tmp_path / "backlight", "intel_backlight", 400, 1000)
+    backlight.STATE_FILE.parent.mkdir(parents=True)
+    backlight.STATE_FILE.write_text(content)
+    backlight.BacklightHandler().post_resume("suspend")
+    assert _brightness(screen) == 400
+
+
 def test_backlight_does_not_zero_triggered_asus_led(backlight, tmp_path):
     kbd = _led(tmp_path / "leds", "asus::kbd_backlight", 2, 3, "none [timer]")
     backlight.BacklightHandler().pre_suspend("suspend")
